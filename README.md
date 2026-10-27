@@ -1,4 +1,6 @@
-# enterprise-simulator
+# meta-distributed
+
+## enterprise-simulator
 
 Standalone deterministic simulator for a refund workflow, M6 enterprise queue/worker/resource scenarios, M7 Enterprise Chaos Lab, and M8 LLM Agent Context Lab. All infrastructure is simulated.
 
