@@ -34,7 +34,7 @@ This demonstrates a rapid, intense sprint to build the AI integration, autonomou
 
 ## System Architecture & Verdict Authority
 
-![DISTRIB System Architecture](architecture.png)
+![DISTRIB System Architecture](architecture-schematic.png)
 
 > ### ⚠️ Critical Architectural Distinction: Single Source of Truth
 > **The Causal Alphabet Engine is the SOLE Verdict Authority. The Matrix track is a regression testbed only.**
