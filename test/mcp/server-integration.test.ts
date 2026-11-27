@@ -90,7 +90,7 @@ test("tools/list returns all 15 registered tools with correct names", async () =
     assert.equal(listRes.statusCode, 200);
     const tools = listRes.body.tools || listRes.body.result?.tools;
     assert.ok(Array.isArray(tools));
-    assert.equal(tools.length, 15);
+    assert.equal(tools.length, 16);
 
     const names = tools.map((t: any) => t.name);
     assert.ok(names.includes("describe_system"));

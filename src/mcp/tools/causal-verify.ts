@@ -145,6 +145,7 @@ export const causalVerifyTool: McpTool = {
       } else if (vowel.kind === "LEASE" && vowel instanceof Lease) {
         if (normalizedAblations.includes("zero_hold_lease")) {
           (vowel as any).heldDuringExternalChannel = false;
+          (vowel as any).acquireLockBeforeRead = true;
         }
         if (normalizedAblations.includes("shed_at_threshold")) {
           (vowel as any).shedAtThresholdEnabled = true;
@@ -153,6 +154,9 @@ export const causalVerifyTool: McpTool = {
       } else if (vowel.kind === "CHANNEL" && vowel instanceof Channel) {
         if (normalizedAblations.includes("channel_idempotency") || normalizedAblations.includes("enforce_idempotency")) {
           (vowel as any).idempotencyEnabled = true;
+          if ((vowel as any).senderKey) {
+            (vowel as any).receiverDedupKey = (vowel as any).senderKey;
+          }
         }
       }
     }
@@ -160,6 +164,9 @@ export const causalVerifyTool: McpTool = {
     for (const ch of graph.channels) {
       if (normalizedAblations.includes("channel_idempotency") || normalizedAblations.includes("enforce_idempotency")) {
         (ch as any).idempotencyEnabled = true;
+        if ((ch as any).senderKey) {
+          (ch as any).receiverDedupKey = (ch as any).senderKey;
+        }
       }
     }
 

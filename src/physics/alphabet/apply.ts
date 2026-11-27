@@ -8,6 +8,8 @@ import { applyDuplicate } from "./consonants/duplicate.ts";
 import { applySaturate } from "./consonants/saturate.ts";
 import { applyWipe } from "./consonants/wipe.ts";
 import { applyCorrupt } from "./consonants/corrupt.ts";
+import { applyStripOnRetry } from "./consonants/strip-on-retry.ts";
+import { applyStaleReadWithoutLock } from "./consonants/stale-read-without-lock.ts";
 
 const aliasMap: Record<string, string> = {
   TIMING: "DELAY",
@@ -16,6 +18,8 @@ const aliasMap: Record<string, string> = {
   SATURATE: "SATURATE",
   CRASH_AMNESIA: "WIPE",
   BYZANTINE: "CORRUPT",
+  STRIP_ON_RETRY: "STRIP_ON_RETRY",
+  STALE_READ_WITHOUT_LOCK: "STALE_READ_WITHOUT_LOCK",
 };
 
 export function normalizeConsonantAlias(
@@ -146,6 +150,18 @@ export function normalizeConsonantAlias(
       }
       throw new Error(`MODEL_GAP: BYZANTINE mode must be LOSSY_DROP, SCHEMA_DRIFT, or POISON_PILL; got ${String(mode)}.`);
     }
+    case "STRIP_ON_RETRY": {
+      const strippedHeader = typeof getValue("strippedHeader") === "string" ? String(getValue("strippedHeader")) : undefined;
+      const intermediary = typeof getValue("intermediary") === "string" ? String(getValue("intermediary")) : undefined;
+      const newReceiverKey = typeof getValue("newReceiverKey") === "string" ? String(getValue("newReceiverKey")) : undefined;
+      return { kind: "STRIP_ON_RETRY", strippedHeader, intermediary, newReceiverKey };
+    }
+    case "STALE_READ_WITHOUT_LOCK": {
+      const stateKey = typeof getValue("stateKey") === "string" ? String(getValue("stateKey")) : undefined;
+      const actors = Array.isArray(getValue("actors")) ? (getValue("actors") as string[]) : undefined;
+      const downstreamAction = typeof getValue("downstreamAction") === "string" ? String(getValue("downstreamAction")) : undefined;
+      return { kind: "STALE_READ_WITHOUT_LOCK", stateKey, actors, downstreamAction };
+    }
     default: {
       throw new Error(`MODEL_GAP: unknown consonant kind '${kind}'.`);
     }
@@ -255,6 +271,40 @@ export function applyConsonant(
         {
           mode: canon.mode,
           selector: canon.selector,
+          ...opts,
+        },
+        rng,
+      );
+    }
+
+    case "STRIP_ON_RETRY": {
+      if (!("kind" in target) || target.kind !== "CHANNEL") {
+        throw new Error(`STRIP_ON_RETRY requires CHANNEL target, got: ${target.kind ?? "unknown"}`);
+      }
+      return applyStripOnRetry(
+        sim,
+        target as Vowel,
+        {
+          strippedHeader: canon.strippedHeader,
+          intermediary: canon.intermediary,
+          newReceiverKey: canon.newReceiverKey,
+          ...opts,
+        },
+        rng,
+      );
+    }
+
+    case "STALE_READ_WITHOUT_LOCK": {
+      if (!("kind" in target) || target.kind !== "LEASE") {
+        throw new Error(`STALE_READ_WITHOUT_LOCK requires LEASE target, got: ${target.kind ?? "unknown"}`);
+      }
+      return applyStaleReadWithoutLock(
+        sim,
+        target as Vowel,
+        {
+          stateKey: canon.stateKey,
+          actors: canon.actors,
+          downstreamAction: canon.downstreamAction,
           ...opts,
         },
         rng,

@@ -1,7 +1,15 @@
 // enterpriseee/enterprise-simulator/src/physics/search/search-types.ts
 
 export type ConsonantFault = {
-  consonantKind: "DELAY" | "SEVER" | "DUPLICATE" | "SATURATE" | "WIPE" | "CORRUPT";
+  consonantKind:
+    | "DELAY"
+    | "SEVER"
+    | "DUPLICATE"
+    | "SATURATE"
+    | "WIPE"
+    | "CORRUPT"
+    | "STRIP_ON_RETRY"
+    | "STALE_READ_WITHOUT_LOCK";
   targetVowelId: string;
   params: Record<string, unknown>;
 };
@@ -21,6 +29,14 @@ export interface Finding {
   };
   repro: string;
   suggested_fix: string;
+  minimalSteps?: Array<{
+    consonantKind: string;
+    targetVowelId: string;
+    params: Record<string, unknown>;
+    [key: string]: unknown;
+  }>;
+  shrinkRatio?: number;
+  seed?: number;
 }
 
 export interface SearchNode {
@@ -32,13 +48,15 @@ export interface FaultSearchOptions {
   maxDepth?: number;        // default 3
   maxEvaluations?: number;  // default 5000
   timeoutMs?: number;       // default 2000 — advisory only, do not make correctness depend on wall-clock
+  targetPath?: string[];    // Target node IDs to reach in counterexample
 }
 
 export type FaultSearchStatus =
   | "BASELINE_FAILURE"
   | "FAILURE_FOUND"
   | "NO_FAILURE_WITHIN_BOUND"
-  | "BUDGET_EXHAUSTED";
+  | "BUDGET_EXHAUSTED"
+  | "TARGET_PATH_NOT_REACHED";
 
 export interface FaultSearchResult {
   status: FaultSearchStatus;
@@ -48,6 +66,8 @@ export interface FaultSearchResult {
   evaluations: number;
   durationMs: number;
   deterministicFingerprint?: string;
+  allFindings?: Finding[];
+  targetPathNotice?: string;
 }
 
 export interface CliffSearchOptions {

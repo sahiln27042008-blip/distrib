@@ -21,6 +21,8 @@ export type ChannelPhase =
   | "RESPONSE_ACK"
   | "CALLER_OBSERVATION";
 
+export type AckState = "ACCEPTED" | "QUEUED" | "PROCESSED" | "SETTLED";
+
 export interface ChannelRetryPolicy {
   maxRetries: number;
   backoffMs?: number;
@@ -33,6 +35,9 @@ export interface ChannelConfig {
   timeoutMs: number;
   retryPolicy?: ChannelRetryPolicy;
   idempotencyEnabled?: boolean;
+  senderKey?: string;
+  receiverDedupKey?: string;
+  ackState?: AckState;
   budgetUsd?: number;
   sim?: Sim;
 }
@@ -42,6 +47,9 @@ export interface ChannelSendOpts {
   severPhase?: "PRE_COMMIT" | "POST_COMMIT";
   retryAttempt?: number;
   dedupKey?: string;
+  senderKey?: string;
+  receiverDedupKey?: string;
+  ackState?: AckState;
   epoch?: number;
   heldLease?: Lease;
   workflowId?: string;
@@ -66,6 +74,9 @@ export class Channel implements Vowel {
   readonly retryPolicy: ChannelRetryPolicy;
   readonly budgetUsd?: number;
   idempotencyEnabled: boolean;
+  senderKey?: string;
+  receiverDedupKey?: string;
+  ackState?: AckState;
 
   receiptLedger = new Map<string, { targetCommitted: boolean; receipt?: unknown; committedAt: number }>();
   sim?: Sim;
@@ -82,6 +93,9 @@ export class Channel implements Vowel {
     this.timeoutMs = config.timeoutMs;
     this.retryPolicy = config.retryPolicy ?? { maxRetries: 0 };
     this.idempotencyEnabled = config.idempotencyEnabled ?? false;
+    this.senderKey = config.senderKey;
+    this.receiverDedupKey = config.receiverDedupKey;
+    this.ackState = config.ackState;
     if (config.budgetUsd !== undefined && (!Number.isFinite(config.budgetUsd) || config.budgetUsd < 0)) {
       throw new RangeError("budgetUsd must be a finite number >= 0");
     }
@@ -109,6 +123,11 @@ export class Channel implements Vowel {
       dedupKey = `sha256(${workflowId}+${nodeId}+${payloadHash})`;
     }
 
+    const effectiveSenderKey = opts?.senderKey ?? this.senderKey;
+    const effectiveReceiverDedupKey = opts?.receiverDedupKey ?? this.receiverDedupKey;
+    const effectiveAckState = opts?.ackState ?? this.ackState;
+    const activeReceiverKey = effectiveReceiverDedupKey ?? dedupKey;
+
     const outcome: {
       callerObservation: "ok" | "timeout" | "error" | "pending";
       targetCommitted: boolean;
@@ -131,6 +150,9 @@ export class Channel implements Vowel {
       sentAt: startTime,
       timeoutMs: this.timeoutMs,
       idempotencyKey: dedupKey,
+      ...(effectiveSenderKey !== undefined ? { senderKey: effectiveSenderKey } : {}),
+      ...(effectiveReceiverDedupKey !== undefined ? { receiverDedupKey: effectiveReceiverDedupKey } : {}),
+      ...(effectiveAckState !== undefined ? { ackState: effectiveAckState } : {}),
       ...(opts?.retryAttempt !== undefined ? { retryAttempt: opts.retryAttempt } : {}),
     });
 
@@ -196,14 +218,14 @@ export class Channel implements Vowel {
 
         // Phase 3: TARGET_MUTATION
         this.currentPhase = "TARGET_MUTATION";
-        if (this.idempotencyEnabled && dedupKey && this.receiptLedger.has(dedupKey)) {
+        if (this.idempotencyEnabled && activeReceiverKey && this.receiptLedger.has(activeReceiverKey)) {
           // Channel-level transport deduplication:
           // Remote endpoint evaluates key in its receipt ledger; suppresses duplicate side effect
-          const cached = this.receiptLedger.get(dedupKey)!;
+          const cached = this.receiptLedger.get(activeReceiverKey)!;
           outcome.targetCommitted = cached.targetCommitted;
           sim.emit("channel.dedup_suppressed", this.id, {
             channelId: this.id,
-            idempotencyKey: dedupKey,
+            idempotencyKey: activeReceiverKey,
             targetActorId: this.targetActorId,
             cachedCommittedAt: cached.committedAt,
           });
@@ -218,15 +240,15 @@ export class Channel implements Vowel {
           const mutRes = targetCell.mutate(
             payload,
             {
-              dedupKey,
+              dedupKey: activeReceiverKey,
               epoch: opts?.epoch,
               sim,
             },
             sim,
           );
           outcome.targetCommitted = mutRes.ok;
-          if (this.idempotencyEnabled && dedupKey) {
-            this.receiptLedger.set(dedupKey, {
+          if (this.idempotencyEnabled && activeReceiverKey) {
+            this.receiptLedger.set(activeReceiverKey, {
               targetCommitted: mutRes.ok,
               receipt: mutRes,
               committedAt: sim.now,
@@ -242,8 +264,8 @@ export class Channel implements Vowel {
         } else if (opts?.mutateFn) {
           opts.mutateFn();
           outcome.targetCommitted = true;
-          if (this.idempotencyEnabled && dedupKey) {
-            this.receiptLedger.set(dedupKey, {
+          if (this.idempotencyEnabled && activeReceiverKey) {
+            this.receiptLedger.set(activeReceiverKey, {
               targetCommitted: true,
               committedAt: sim.now,
             });
@@ -254,8 +276,8 @@ export class Channel implements Vowel {
           });
         } else {
           outcome.targetCommitted = true;
-          if (this.idempotencyEnabled && dedupKey) {
-            this.receiptLedger.set(dedupKey, {
+          if (this.idempotencyEnabled && activeReceiverKey) {
+            this.receiptLedger.set(activeReceiverKey, {
               targetCommitted: true,
               committedAt: sim.now,
             });
@@ -284,6 +306,7 @@ export class Channel implements Vowel {
           sim.emit("channel.ack", this.id, {
             channelId: this.id,
             acknowledgedAt: sim.now,
+            ackState: effectiveAckState,
           });
 
           // Phase 5: CALLER_OBSERVATION (if not already timed out)
@@ -330,6 +353,9 @@ export class Channel implements Vowel {
       timeoutMs: this.timeoutMs,
       retryPolicy: { ...this.retryPolicy },
       idempotencyEnabled: this.idempotencyEnabled,
+      senderKey: this.senderKey,
+      receiverDedupKey: this.receiverDedupKey,
+      ackState: this.ackState,
       budgetUsd: this.budgetUsd,
       totalCost: this.totalCost,
       sendCount: this.sendCount,

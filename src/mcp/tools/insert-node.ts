@@ -116,6 +116,8 @@ export const insertNodeTool: McpTool = {
                 "DUPLICATION",
                 "CRASH_AMNESIA",
                 "BYZANTINE",
+                "STRIP_ON_RETRY",
+                "STALE_READ_WITHOUT_LOCK",
               ],
             },
             params: { type: "object" },
@@ -176,13 +178,15 @@ export const insertNodeTool: McpTool = {
       const params = channel.params as Record<string, unknown>;
       const hasIdempotency =
         typeof params.idempotencyEnabled === "boolean" ||
-        typeof params.idempotencyKey === "boolean";
+        typeof params.idempotencyKey === "boolean" ||
+        typeof params.senderKey === "string" ||
+        typeof params.receiverDedupKey === "string";
       return !hasIdempotency || typeof params.timeoutMs !== "number";
     });
     if (invalidChannel) {
       return {
         success: false,
-        error: "CHANNEL requires idempotencyEnabled (boolean) and timeoutMs (number). Ask the user: does this external API support idempotency keys? What is the timeout?",
+        error: "CHANNEL requires idempotencyEnabled (boolean) or senderKey/receiverDedupKey and timeoutMs (number). Ask the user: does this external API support idempotency keys? What is the timeout?",
       };
     }
 

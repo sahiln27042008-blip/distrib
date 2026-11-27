@@ -12,7 +12,8 @@ export interface SubstrateAssignment {
 
 export interface ConsonantAssignment {
   kind: "DELAY" | "SEVER" | "DUPLICATE" | "SATURATE" | "WIPE" | "CORRUPT"
-    | "TIMING" | "OMISSION" | "DUPLICATION" | "CRASH_AMNESIA" | "BYZANTINE";
+    | "TIMING" | "OMISSION" | "DUPLICATION" | "CRASH_AMNESIA" | "BYZANTINE"
+    | "STRIP_ON_RETRY" | "STALE_READ_WITHOUT_LOCK";
   params: Record<string, unknown>;
 }
 

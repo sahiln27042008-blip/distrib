@@ -32,6 +32,11 @@ export function applyDuplicate(
   if (target instanceof Channel) {
     const payload = opts.payload ?? { action: "duplicate_envelope" };
     const results = [];
+    const isSettled = target.ackState === "SETTLED" || target.ackState === "PROCESSED";
+    const isUnsafeAck = target.ackState === "ACCEPTED" || target.ackState === "QUEUED";
+    const hasKeyMismatch =
+      (target.senderKey !== undefined || target.receiverDedupKey !== undefined) &&
+      target.senderKey !== target.receiverDedupKey;
 
     for (let i = 0; i < count; i++) {
       sim.emit("consonant.duplicate.iteration", target.id, {
@@ -40,10 +45,25 @@ export function applyDuplicate(
         total: count,
       });
 
-      const res = target.send(sim, payload, opts.targetCell, {
+      if (i > 0 && (isUnsafeAck || hasKeyMismatch)) {
+        sim.emit("channel.retry", target.id, {
+          channelId: target.id,
+          retryAttempt: i,
+          targetActorId: target.targetActorId,
+          payload,
+          ...(target.senderKey !== undefined ? { senderKey: target.senderKey } : {}),
+          ...(target.receiverDedupKey !== undefined ? { receiverDedupKey: target.receiverDedupKey } : {}),
+        });
+      }
+
+      // If prior state was SETTLED or PROCESSED, subsequent retry returns prior settled result
+      const effectiveTargetCell = (i > 0 && isSettled) ? undefined : opts.targetCell;
+
+      const res = target.send(sim, payload, effectiveTargetCell, {
         dedupKey: opts.dedupKey,
         epoch: opts.epoch,
         autoAdvance: opts.autoAdvance ?? true,
+        ...((isUnsafeAck || hasKeyMismatch) && i > 0 ? { retryAttempt: i } : {}),
       });
       results.push(res);
     }

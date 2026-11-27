@@ -19,6 +19,7 @@ export interface LeaseConfig {
   ttlMs: number;
   overflowPolicy: LeaseOverflowPolicy;
   heldDuringExternalChannel?: boolean;
+  state?: Record<string, unknown>;
   sim?: Sim;
 }
 
@@ -42,6 +43,7 @@ export class Lease implements Vowel {
   currentLoad = 0;
   currentEpoch = 0;
   holders: LeaseHolder[] = [];
+  state: Record<string, unknown>;
   sim?: Sim;
 
   constructor(config: LeaseConfig) {
@@ -51,7 +53,55 @@ export class Lease implements Vowel {
     this.ttlMs = config.ttlMs;
     this.overflowPolicy = config.overflowPolicy;
     this.heldDuringExternalChannel = config.heldDuringExternalChannel ?? false;
+    this.state = config.state ? { ...config.state } : {};
     this.sim = config.sim;
+  }
+
+  readWithoutLock(actorId: string, stateKey = "settled_at", callSim?: Sim): unknown {
+    const activeSim = callSim ?? this.sim;
+    const value = this.state[stateKey] ?? null;
+    if (activeSim) {
+      activeSim.emit("lease.read_without_lock", this.id, {
+        leaseId: this.id,
+        actorId: this.actorId,
+        readerActorId: actorId,
+        stateKey,
+        value,
+      });
+    }
+    return value;
+  }
+
+  readWithLock(actorId: string, stateKey = "settled_at", callSim?: Sim): unknown {
+    const activeSim = callSim ?? this.sim;
+    const isLocked = this.holders.some((h) => h.actorId === actorId);
+    const value = this.state[stateKey] ?? null;
+    if (activeSim) {
+      activeSim.emit("lease.read_with_lock", this.id, {
+        leaseId: this.id,
+        actorId: this.actorId,
+        readerActorId: actorId,
+        stateKey,
+        value,
+        locked: isLocked,
+      });
+    }
+    return value;
+  }
+
+  writeState(actorId: string, updates: Record<string, unknown>, callSim?: Sim): void {
+    const activeSim = callSim ?? this.sim;
+    const isLocked = this.holders.some((h) => h.actorId === actorId);
+    this.state = { ...this.state, ...updates };
+    if (activeSim) {
+      activeSim.emit("lease.write_state", this.id, {
+        leaseId: this.id,
+        actorId: this.actorId,
+        writerActorId: actorId,
+        updates,
+        locked: isLocked,
+      });
+    }
   }
 
   expire(now: number, callSim?: Sim): { expiredCount: number } {

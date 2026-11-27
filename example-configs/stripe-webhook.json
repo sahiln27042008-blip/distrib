@@ -1,0 +1,83 @@
+{
+  "workflowId": "stripe-webhook-demo",
+  "workflowName": "Stripe Webhook Template",
+  "declaredInvariants": ["no-duplicate-charge"],
+  "nodes": [
+    {
+      "name": "agent-orchestrator",
+      "substrates": [
+        {
+          "vowel": "REGISTER",
+          "params": {
+            "persistence": "VOLATILE"
+          }
+        },
+        {
+          "vowel": "CHANNEL",
+          "params": {
+            "targetNodeId": "payment-gateway",
+            "timeoutMs": 2500,
+            "idempotencyEnabled": false,
+            "senderKey": "order_id",
+            "receiverDedupKey": "charge_id"
+          }
+        }
+      ],
+      "outboundEdges": ["payment-gateway"]
+    },
+    {
+      "name": "payment-gateway",
+      "substrates": [
+        {
+          "vowel": "REGISTER",
+          "params": {
+            "idempotencyEnforced": false
+          }
+        },
+        {
+          "vowel": "CHANNEL",
+          "params": {
+            "targetNodeId": "postgres-ledger",
+            "timeoutMs": 3000,
+            "idempotencyEnabled": false
+          }
+        }
+      ],
+      "outboundEdges": ["postgres-ledger"]
+    },
+    {
+      "name": "postgres-ledger",
+      "substrates": [
+        {
+          "vowel": "REGISTER",
+          "params": {
+            "persistence": "DURABLE",
+            "idempotencyEnforced": false
+          }
+        },
+        {
+          "vowel": "CHANNEL",
+          "params": {
+            "targetNodeId": "audit-log",
+            "timeoutMs": 2000,
+            "idempotencyEnabled": false
+          }
+        }
+      ],
+      "outboundEdges": ["audit-log"]
+    },
+    {
+      "name": "audit-log",
+      "substrates": [
+        {
+          "vowel": "LOG",
+          "params": {
+            "maxCapacity": 1000
+          }
+        }
+      ]
+    }
+  ],
+  "seed": 42817,
+  "maxDepth": 3
+}

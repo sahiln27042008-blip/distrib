@@ -13,6 +13,7 @@ import { Log } from "../alphabet/vowels/log.ts";
 import { Channel } from "../alphabet/vowels/channel.ts";
 import { applyConsonant } from "../alphabet/apply.ts";
 import { auditNative } from "../alphabet/invariants/native-auditor.ts";
+import { auditCausalHistory } from "../alphabet/invariants/causal-history-checker.ts";
 import type { ConsonantFault } from "./search-types.ts";
 import type { Finding } from "../alphabet/invariants/finding.ts";
 
@@ -394,10 +395,12 @@ export async function executeFaultSequence(
         ttlMs: l.ttlMs,
         overflowPolicy: l.overflowPolicy,
         heldDuringExternalChannel: l.heldDuringExternalChannel,
+        state: l.state ? { ...l.state } : {},
         sim,
       });
       (lease as any).shedAtThresholdEnabled = (l as any).shedAtThresholdEnabled;
       (lease as any).shedThreshold = (l as any).shedThreshold;
+      (lease as any).acquireLockBeforeRead = (l as any).acquireLockBeforeRead;
       leaseMap.set(lease.id, lease);
       vowelMap.set(lease.id, lease);
     } else if (v.kind === "LOG") {
@@ -424,9 +427,13 @@ export async function executeFaultSequence(
         timeoutMs: ch.timeoutMs,
         retryPolicy: ch.retryPolicy,
         idempotencyEnabled: (ch as any).idempotencyEnabled,
+        senderKey: ch.senderKey,
+        receiverDedupKey: ch.receiverDedupKey,
+        ackState: ch.ackState,
         budgetUsd: ch.budgetUsd,
         sim,
       });
+      (channel as any).intermediary = (ch as any).intermediary;
       channelMap.set(channel.id, channel);
       vowelMap.set(channel.id, channel);
     }
@@ -443,9 +450,13 @@ export async function executeFaultSequence(
         timeoutMs: ch.timeoutMs,
         retryPolicy: ch.retryPolicy,
         idempotencyEnabled: (ch as any).idempotencyEnabled,
+        senderKey: ch.senderKey,
+        receiverDedupKey: ch.receiverDedupKey,
+        ackState: ch.ackState,
         budgetUsd: ch.budgetUsd,
         sim,
       });
+      (channel as any).intermediary = (ch as any).intermediary;
       channelMap.set(channel.id, channel);
       vowelMap.set(channel.id, channel);
     }
@@ -532,11 +543,13 @@ export async function executeFaultSequence(
 
         // If fault caused timeout or post-commit divergence, simulate caller retry
         const timeoutOccurred =
-          res.details?.callerObservation === "timeout" ||
-          (res.details as any)?.channelResult?.callerObservation === "timeout" ||
-          (res.details as any)?.timedOut === true ||
-          res.details?.phase === "POST_COMMIT" ||
-          fault.consonantKind === "SEVER";
+          fault.consonantKind !== "STRIP_ON_RETRY" && (
+            res.details?.callerObservation === "timeout" ||
+            (res.details as any)?.channelResult?.callerObservation === "timeout" ||
+            (res.details as any)?.timedOut === true ||
+            res.details?.phase === "POST_COMMIT" ||
+            fault.consonantKind === "SEVER"
+          );
 
         if (timeoutOccurred) {
           sim.emit("channel.retry", ch.id, {
@@ -544,19 +557,28 @@ export async function executeFaultSequence(
             retryAttempt: 1,
             targetActorId: ch.targetActorId,
             payload,
+            ...(ch.senderKey !== undefined ? { senderKey: ch.senderKey } : {}),
+            ...(ch.receiverDedupKey !== undefined ? { receiverDedupKey: ch.receiverDedupKey } : {}),
           });
 
           const retryDedupKey = effectiveIdempotencyEnabled
-            ? `sha256(wf+${ch.sourceActorId}+${sha(payload)})`
+            ? (ch.senderKey ?? `sha256(wf+${ch.sourceActorId}+${sha(payload)})`)
             : undefined;
-          ch.send(sim, payload, targetCell, { dedupKey: retryDedupKey, retryAttempt: 1 });
+          ch.send(sim, payload, targetCell, {
+            dedupKey: retryDedupKey,
+            ...(ch.senderKey !== undefined ? { senderKey: ch.senderKey } : {}),
+            ...(ch.receiverDedupKey !== undefined ? { receiverDedupKey: ch.receiverDedupKey } : {}),
+            retryAttempt: 1,
+          });
         }
       }
     } else {
       // Normal channel invocation
       ch.send(sim, payload, targetCell, {
         heldLease,
-        dedupKey: effectiveIdempotencyEnabled ? `sha256(wf+${ch.sourceActorId}+${sha(payload)})` : undefined,
+        dedupKey: effectiveIdempotencyEnabled ? (ch.senderKey ?? `sha256(wf+${ch.sourceActorId}+${sha(payload)})`) : undefined,
+        ...(ch.senderKey !== undefined ? { senderKey: ch.senderKey } : {}),
+        ...(ch.receiverDedupKey !== undefined ? { receiverDedupKey: ch.receiverDedupKey } : {}),
       });
     }
   }
@@ -569,6 +591,7 @@ export async function executeFaultSequence(
   while (sim.step()) {}
 
   const nativeFindings = auditNative(sim.log, vowelMap);
+  const causalHistoryFindings = auditCausalHistory(sim.log);
 
   // Convert alphabet events to LangChain JSONL
   const jsonl = convertAlphabetEventsToLangChainJsonl(sim.log, cellMap, channelMap);
@@ -583,7 +606,7 @@ export async function executeFaultSequence(
   }
 
   const uniqueFindings = new Map<string, Finding>();
-  for (const finding of [...nativeFindings, ...externalFindings]) {
+  for (const finding of [...nativeFindings, ...causalHistoryFindings, ...externalFindings]) {
     const spanIds = [...finding.evidence.span_ids].sort();
     uniqueFindings.set(`${finding.rule_id}\u0000${JSON.stringify(spanIds)}`, finding);
   }

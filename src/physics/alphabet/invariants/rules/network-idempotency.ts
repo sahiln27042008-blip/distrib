@@ -42,8 +42,47 @@ export function evaluateNetworkIdempotency(events: SimEvent[], _vowels?: Map<str
       const retryCandidate = channelSends[i]!;
       const retryAttempt = retryCandidate.data?.retryAttempt;
       if (typeof retryAttempt !== "number" || retryAttempt < 1) continue;
-      const dedupKey = retryCandidate.data?.dedupKey ?? retryCandidate.data?.idempotencyKey;
-      if (dedupKey !== undefined && dedupKey !== null && dedupKey !== "") continue;
+
+      // Check ackState from previous send, channel vowel, or ack events: if SETTLED, retry is safe
+      const chVowel = _vowels?.get(channelId) as any;
+      const prevSend = channelSends[i - 1]!;
+      const ackState = prevSend?.data?.ackState ?? chVowel?.ackState;
+      if (ackState === "SETTLED") {
+        continue;
+      }
+      const settledAck = events.some((e) =>
+        e.kind === "channel.ack" &&
+        String(e.data?.channelId ?? e.corr ?? "") === channelId &&
+        e.data?.ackState === "SETTLED" &&
+        e.t <= retryCandidate.t
+      );
+      if (settledAck) {
+        continue;
+      }
+
+      // Check two-key model: senderKey vs receiverDedupKey
+      const vSenderKey = chVowel?.senderKey;
+      const vReceiverDedupKey = chVowel?.receiverDedupKey;
+      const sKey = retryCandidate.data?.senderKey ?? vSenderKey;
+      const rKey = retryCandidate.data?.receiverDedupKey ?? vReceiverDedupKey;
+      const hasExplicitKeys =
+        retryCandidate.data?.senderKey !== undefined ||
+        retryCandidate.data?.receiverDedupKey !== undefined ||
+        vSenderKey !== undefined ||
+        vReceiverDedupKey !== undefined;
+
+      if (hasExplicitKeys) {
+        // Safe only when both are defined and equal
+        if (sKey !== undefined && rKey !== undefined && sKey === rKey && sKey !== "") {
+          continue;
+        }
+      } else {
+        // Backward compatibility: if only idempotencyEnabled is provided, treat as senderKey = receiverDedupKey = undefined
+        const dedupKey = retryCandidate.data?.dedupKey ?? retryCandidate.data?.idempotencyKey;
+        if (dedupKey !== undefined && dedupKey !== null && dedupKey !== "") {
+          continue;
+        }
+      }
 
       const retryEvent = retryEvents.find((event) => {
         const eventData = event.data as Record<string, unknown> | undefined;
@@ -63,12 +102,17 @@ export function evaluateNetworkIdempotency(events: SimEvent[], _vowels?: Map<str
       const retryPayloadKey = payloadKey(retryCandidate);
       if (!firstPayloadKey || !retryPayloadKey || firstPayloadKey !== retryPayloadKey) continue;
 
+      const keyMismatch = hasExplicitKeys && sKey !== rKey;
+      const message = keyMismatch
+        ? `Channel ${channelId} was retried with mismatched keys (senderKey: "${sKey}", receiverDedupKey: "${rKey}"), creating a duplicate side effect risk.`
+        : `Channel ${channelId} was retried without an idempotency key, creating a duplicate side effect risk.`;
+
       findings.push({
         rule_id: RULE_ID,
         pillar: "network-idempotency",
         status: "proven",
         severity: "critical",
-        message: `Channel ${channelId} was retried without an idempotency key, creating a duplicate side effect risk.`,
+        message,
         evidence: {
           span_ids: [firstSend.id, retryEvent.id],
           resource: channelId,
@@ -76,9 +120,13 @@ export function evaluateNetworkIdempotency(events: SimEvent[], _vowels?: Map<str
             channelId,
             payloadHash: retryPayloadKey,
             retryAttempt: retryEvent.data?.retryAttempt ?? 1,
+            senderKey: sKey,
+            receiverDedupKey: rKey,
           },
         },
-        repro: `Retry the same send on channel ${channelId} without setting a deduplication key for the second attempt.`,
+        repro: keyMismatch
+          ? `Retry send on channel ${channelId} where senderKey (${sKey}) does not match receiver dedup key (${rKey}).`
+          : `Retry the same send on channel ${channelId} without setting a deduplication key for the second attempt.`,
         suggested_fix: "Generate a deterministic idempotency key from the operation identity and persist it with the side effect.",
       });
     }

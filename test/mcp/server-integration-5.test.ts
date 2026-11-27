@@ -88,7 +88,7 @@ test("tools/list returns 15 tools including create_workflow and insert_node", as
     const tools = response.body.tools ?? response.body.result?.tools;
 
     assert.equal(response.statusCode, 200);
-    assert.equal(tools.length, 15);
+    assert.equal(tools.length, 16);
     assert.ok(tools.some((tool: { name: string }) => tool.name === "create_workflow"));
     assert.ok(tools.some((tool: { name: string }) => tool.name === "insert_node"));
   } finally {

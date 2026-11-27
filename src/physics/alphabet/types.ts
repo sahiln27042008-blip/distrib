@@ -30,7 +30,9 @@ export type ConsonantKind =
   | "DUPLICATE"
   | "SATURATE"
   | "WIPE"
-  | "CORRUPT";
+  | "CORRUPT"
+  | "STRIP_ON_RETRY"
+  | "STALE_READ_WITHOUT_LOCK";
 
 export interface DelayConsonant {
   kind: "DELAY";
@@ -68,13 +70,29 @@ export interface CorruptConsonant {
   };
 }
 
+export interface StripOnRetryConsonant {
+  kind: "STRIP_ON_RETRY";
+  strippedHeader?: string;
+  intermediary?: string;
+  newReceiverKey?: string;
+}
+
+export interface StaleReadWithoutLockConsonant {
+  kind: "STALE_READ_WITHOUT_LOCK";
+  stateKey?: string;
+  actors?: string[];
+  downstreamAction?: string;
+}
+
 export type Consonant =
   | DelayConsonant
   | SeverConsonant
   | DuplicateConsonant
   | SaturateConsonant
   | WipeConsonant
-  | CorruptConsonant;
+  | CorruptConsonant
+  | StripOnRetryConsonant
+  | StaleReadWithoutLockConsonant;
 
 export interface ConsonantResult {
   ok: boolean;

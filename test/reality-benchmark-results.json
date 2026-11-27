@@ -44,7 +44,97 @@
         "native-network-idempotency",
         "r04-network-idempotency"
       ],
-      "findings": []
+      "findings": [
+        {
+          "rule_id": "native-network-idempotency",
+          "pillar": "network-idempotency",
+          "status": "proven",
+          "severity": "critical",
+          "message": "Channel vowel-1-1 was retried without an idempotency key, creating a duplicate side effect risk.",
+          "evidence": {
+            "span_ids": [
+              "e2",
+              "e10"
+            ],
+            "resource": "vowel-1-1",
+            "details": {
+              "channelId": "vowel-1-1",
+              "payloadHash": "{\"action\":\"actor-2_call\",\"amount\":100,\"channelId\":\"vowel-1-1\",\"source\":\"actor-1\",\"target\":\"actor-2\"}",
+              "retryAttempt": 1
+            }
+          },
+          "repro": "Retry the same send on channel vowel-1-1 without setting a deduplication key for the second attempt.",
+          "suggested_fix": "Generate a deterministic idempotency key from the operation identity and persist it with the side effect.",
+          "seed": 42,
+          "minimalSteps": [
+            {
+              "consonantKind": "SEVER",
+              "targetVowelId": "vowel-1-1",
+              "params": {
+                "phase": "POST_COMMIT"
+              }
+            }
+          ],
+          "shrinkRatio": 1
+        },
+        {
+          "rule_id": "r04-network-idempotency",
+          "pillar": "network-idempotency",
+          "status": "proven",
+          "severity": "critical",
+          "message": "External side effect tool-chan-e11 was retried with the same body identity, but the trace explicitly records no idempotency key.",
+          "evidence": {
+            "span_ids": [
+              "tool-chan-e2",
+              "tool-chan-e11"
+            ],
+            "gap_ms": 43001
+          },
+          "repro": "Trace run root: retry tool-chan-e11 claims to be attempt tool-chan-e2 with matching body-hash evidence.",
+          "suggested_fix": "Generate a deterministic idempotency key from the operation identity and persist it with the side effect; reconcile remote state before any replay.",
+          "seed": 42,
+          "minimalSteps": [
+            {
+              "consonantKind": "SEVER",
+              "targetVowelId": "vowel-1-1",
+              "params": {
+                "phase": "POST_COMMIT"
+              }
+            }
+          ],
+          "shrinkRatio": 1
+        },
+        {
+          "rule_id": "r10-unit-economics",
+          "pillar": "unit-economics",
+          "status": "unknown",
+          "severity": "warning",
+          "message": "Trace run root does not declare an explicit non-negative numeric budget.",
+          "evidence": {
+            "span_ids": [],
+            "details": {
+              "graph_roots": 1,
+              "declared_budget": null,
+              "budget_missing": true,
+              "cost_missing": false,
+              "graph_invalid": false
+            }
+          },
+          "repro": "Trace run root: record an explicit declared_budget and finite numeric cost for each model call used in the budget comparison.",
+          "suggested_fix": "Define an immutable per-run budget envelope and record finite numeric cost consumption against it before executing another model turn.",
+          "seed": 42,
+          "minimalSteps": [
+            {
+              "consonantKind": "SEVER",
+              "targetVowelId": "vowel-1-1",
+              "params": {
+                "phase": "POST_COMMIT"
+              }
+            }
+          ],
+          "shrinkRatio": 1
+        }
+      ]
     },
     {
       "id": "cloudflare-edge-proxy-overflow",
@@ -81,7 +171,71 @@
       "violatedInvariants": [
         "native-lease-capacity-overflow"
       ],
-      "findings": []
+      "findings": [
+        {
+          "rule_id": "native-lease-capacity-overflow",
+          "pillar": "capacity",
+          "status": "proven",
+          "severity": "critical",
+          "message": "Lease vowel-2-1 on actor actor-2 panicked: load 50 exceeded capacity 50 under policy PANIC_CRASH.",
+          "evidence": {
+            "span_ids": [
+              "e52"
+            ],
+            "resource": "actor-2",
+            "details": {
+              "leaseId": "vowel-2-1",
+              "currentLoad": 50,
+              "maxCapacity": 50,
+              "policy": "PANIC_CRASH",
+              "requesterId": "saturate-client-50"
+            }
+          },
+          "repro": "Apply SATURATE with loadUnits greater than maxCapacity on lease vowel-2-1 (overflowPolicy: PANIC_CRASH).",
+          "suggested_fix": "Increase lease capacity, shed load before the boundary, or switch overflowPolicy to REJECT_429 with backpressure.",
+          "seed": 42,
+          "minimalSteps": [
+            {
+              "consonantKind": "SATURATE",
+              "targetVowelId": "vowel-2-1",
+              "params": {
+                "loadUnits": 70
+              }
+            }
+          ],
+          "shrinkRatio": 1
+        },
+        {
+          "rule_id": "r10-unit-economics",
+          "pillar": "unit-economics",
+          "status": "unknown",
+          "severity": "warning",
+          "message": "Trace run root does not declare an explicit non-negative numeric budget.",
+          "evidence": {
+            "span_ids": [],
+            "details": {
+              "graph_roots": 1,
+              "declared_budget": null,
+              "budget_missing": true,
+              "cost_missing": false,
+              "graph_invalid": false
+            }
+          },
+          "repro": "Trace run root: record an explicit declared_budget and finite numeric cost for each model call used in the budget comparison.",
+          "suggested_fix": "Define an immutable per-run budget envelope and record finite numeric cost consumption against it before executing another model turn.",
+          "seed": 42,
+          "minimalSteps": [
+            {
+              "consonantKind": "SATURATE",
+              "targetVowelId": "vowel-2-1",
+              "params": {
+                "loadUnits": 70
+              }
+            }
+          ],
+          "shrinkRatio": 1
+        }
+      ]
     },
     {
       "id": "stripe-double-charge",
@@ -119,7 +273,97 @@
         "native-network-idempotency",
         "r04-network-idempotency"
       ],
-      "findings": []
+      "findings": [
+        {
+          "rule_id": "native-network-idempotency",
+          "pillar": "network-idempotency",
+          "status": "proven",
+          "severity": "critical",
+          "message": "Channel vowel-1-1 was retried without an idempotency key, creating a duplicate side effect risk.",
+          "evidence": {
+            "span_ids": [
+              "e2",
+              "e10"
+            ],
+            "resource": "vowel-1-1",
+            "details": {
+              "channelId": "vowel-1-1",
+              "payloadHash": "{\"action\":\"actor-2_call\",\"amount\":100,\"channelId\":\"vowel-1-1\",\"source\":\"actor-1\",\"target\":\"actor-2\"}",
+              "retryAttempt": 1
+            }
+          },
+          "repro": "Retry the same send on channel vowel-1-1 without setting a deduplication key for the second attempt.",
+          "suggested_fix": "Generate a deterministic idempotency key from the operation identity and persist it with the side effect.",
+          "seed": 11,
+          "minimalSteps": [
+            {
+              "consonantKind": "SEVER",
+              "targetVowelId": "vowel-1-1",
+              "params": {
+                "phase": "POST_COMMIT"
+              }
+            }
+          ],
+          "shrinkRatio": 1
+        },
+        {
+          "rule_id": "r04-network-idempotency",
+          "pillar": "network-idempotency",
+          "status": "proven",
+          "severity": "critical",
+          "message": "External side effect tool-chan-e11 was retried with the same body identity, but the trace explicitly records no idempotency key.",
+          "evidence": {
+            "span_ids": [
+              "tool-chan-e2",
+              "tool-chan-e11"
+            ],
+            "gap_ms": 3001
+          },
+          "repro": "Trace run root: retry tool-chan-e11 claims to be attempt tool-chan-e2 with matching body-hash evidence.",
+          "suggested_fix": "Generate a deterministic idempotency key from the operation identity and persist it with the side effect; reconcile remote state before any replay.",
+          "seed": 11,
+          "minimalSteps": [
+            {
+              "consonantKind": "SEVER",
+              "targetVowelId": "vowel-1-1",
+              "params": {
+                "phase": "POST_COMMIT"
+              }
+            }
+          ],
+          "shrinkRatio": 1
+        },
+        {
+          "rule_id": "r10-unit-economics",
+          "pillar": "unit-economics",
+          "status": "unknown",
+          "severity": "warning",
+          "message": "Trace run root does not declare an explicit non-negative numeric budget.",
+          "evidence": {
+            "span_ids": [],
+            "details": {
+              "graph_roots": 1,
+              "declared_budget": null,
+              "budget_missing": true,
+              "cost_missing": false,
+              "graph_invalid": false
+            }
+          },
+          "repro": "Trace run root: record an explicit declared_budget and finite numeric cost for each model call used in the budget comparison.",
+          "suggested_fix": "Define an immutable per-run budget envelope and record finite numeric cost consumption against it before executing another model turn.",
+          "seed": 11,
+          "minimalSteps": [
+            {
+              "consonantKind": "SEVER",
+              "targetVowelId": "vowel-1-1",
+              "params": {
+                "phase": "POST_COMMIT"
+              }
+            }
+          ],
+          "shrinkRatio": 1
+        }
+      ]
     },
     {
       "id": "knight-capital-retry-storm",
@@ -156,7 +400,71 @@
       "violatedInvariants": [
         "native-cost-burn"
       ],
-      "findings": []
+      "findings": [
+        {
+          "rule_id": "native-cost-burn",
+          "pillar": "unit-economics",
+          "status": "proven",
+          "severity": "critical",
+          "message": "Unbounded retry burned 100000 (threshold 99900) on channel vowel-1-1.",
+          "evidence": {
+            "span_ids": [
+              "e5998"
+            ],
+            "resource": "vowel-1-1",
+            "details": {
+              "totalCost": 100000,
+              "threshold": 99900,
+              "channelId": "vowel-1-1",
+              "sendCount": 1000,
+              "budgetUsd": 999
+            }
+          },
+          "repro": "Repeat sends on channel vowel-1-1 until cumulative cost exceeds its declared budget.",
+          "suggested_fix": "Add a budget envelope; halt execution when inFlightCost exceeds the cap.",
+          "seed": 42,
+          "minimalSteps": [
+            {
+              "consonantKind": "DUPLICATE",
+              "targetVowelId": "vowel-1-1",
+              "params": {
+                "count": 1000
+              }
+            }
+          ],
+          "shrinkRatio": 1
+        },
+        {
+          "rule_id": "r10-unit-economics",
+          "pillar": "unit-economics",
+          "status": "unknown",
+          "severity": "warning",
+          "message": "Trace run root does not declare an explicit non-negative numeric budget.",
+          "evidence": {
+            "span_ids": [],
+            "details": {
+              "graph_roots": 1,
+              "declared_budget": null,
+              "budget_missing": true,
+              "cost_missing": false,
+              "graph_invalid": false
+            }
+          },
+          "repro": "Trace run root: record an explicit declared_budget and finite numeric cost for each model call used in the budget comparison.",
+          "suggested_fix": "Define an immutable per-run budget envelope and record finite numeric cost consumption against it before executing another model turn.",
+          "seed": 42,
+          "minimalSteps": [
+            {
+              "consonantKind": "DUPLICATE",
+              "targetVowelId": "vowel-1-1",
+              "params": {
+                "count": 1000
+              }
+            }
+          ],
+          "shrinkRatio": 1
+        }
+      ]
     },
     {
       "id": "aws-dynamodb-us-east-1-overload",
@@ -193,7 +501,142 @@
       "violatedInvariants": [
         "native-channel-cascade"
       ],
-      "findings": []
+      "findings": [
+        {
+          "rule_id": "native-channel-cascade",
+          "pillar": "dependency-isolation",
+          "status": "proven",
+          "severity": "critical",
+          "message": "Channel send to actor actor-1 cascaded because target lease vowel-1-1 was saturated.",
+          "evidence": {
+            "span_ids": [
+              "e55"
+            ],
+            "resource": "actor-1",
+            "details": {
+              "channelId": "vowel-2-1",
+              "sourceActorId": "actor-2",
+              "targetActorId": "actor-1",
+              "targetLeaseId": "vowel-1-1",
+              "targetLoad": 50,
+              "targetCapacity": 50,
+              "policy": "REJECT_429"
+            }
+          },
+          "repro": "Saturate target lease vowel-1-1 and execute a send through channel vowel-2-1.",
+          "suggested_fix": "Add backpressure or a circuit breaker on sends to saturated targets.",
+          "seed": 42,
+          "minimalSteps": [
+            {
+              "consonantKind": "SATURATE",
+              "targetVowelId": "vowel-1-1",
+              "params": {
+                "loadUnits": 200
+              }
+            }
+          ],
+          "shrinkRatio": 1
+        },
+        {
+          "rule_id": "native-channel-cascade",
+          "pillar": "dependency-isolation",
+          "status": "proven",
+          "severity": "critical",
+          "message": "Channel send to actor actor-1 cascaded because target lease vowel-1-1 was saturated.",
+          "evidence": {
+            "span_ids": [
+              "e56"
+            ],
+            "resource": "actor-1",
+            "details": {
+              "channelId": "vowel-3-1",
+              "sourceActorId": "actor-3",
+              "targetActorId": "actor-1",
+              "targetLeaseId": "vowel-1-1",
+              "targetLoad": 50,
+              "targetCapacity": 50,
+              "policy": "REJECT_429"
+            }
+          },
+          "repro": "Saturate target lease vowel-1-1 and execute a send through channel vowel-3-1.",
+          "suggested_fix": "Add backpressure or a circuit breaker on sends to saturated targets.",
+          "seed": 42,
+          "minimalSteps": [
+            {
+              "consonantKind": "SATURATE",
+              "targetVowelId": "vowel-1-1",
+              "params": {
+                "loadUnits": 200
+              }
+            }
+          ],
+          "shrinkRatio": 1
+        },
+        {
+          "rule_id": "native-lease-rejected",
+          "pillar": "capacity",
+          "status": "proven",
+          "severity": "warning",
+          "message": "Lease vowel-1-1 safely rejected request under REJECT_429 policy (load 50/50).",
+          "evidence": {
+            "span_ids": [
+              "e52"
+            ],
+            "resource": "actor-1",
+            "details": {
+              "leaseId": "vowel-1-1",
+              "actorId": "actor-1",
+              "requesterId": "saturate-client-50",
+              "currentLoad": 50,
+              "maxCapacity": 50,
+              "policy": "REJECT_429"
+            }
+          },
+          "repro": "Reach the configured lease capacity under REJECT_429 and observe the request rejection.",
+          "suggested_fix": "Keep the rejection behavior and add caller backoff or load shedding to reduce repeated pressure.",
+          "seed": 42,
+          "minimalSteps": [
+            {
+              "consonantKind": "SATURATE",
+              "targetVowelId": "vowel-1-1",
+              "params": {
+                "loadUnits": 200
+              }
+            }
+          ],
+          "shrinkRatio": 1
+        },
+        {
+          "rule_id": "r10-unit-economics",
+          "pillar": "unit-economics",
+          "status": "unknown",
+          "severity": "warning",
+          "message": "Trace run root does not declare an explicit non-negative numeric budget.",
+          "evidence": {
+            "span_ids": [],
+            "details": {
+              "graph_roots": 1,
+              "declared_budget": null,
+              "budget_missing": true,
+              "cost_missing": false,
+              "graph_invalid": false
+            }
+          },
+          "repro": "Trace run root: record an explicit declared_budget and finite numeric cost for each model call used in the budget comparison.",
+          "suggested_fix": "Define an immutable per-run budget envelope and record finite numeric cost consumption against it before executing another model turn.",
+          "seed": 42,
+          "minimalSteps": [
+            {
+              "consonantKind": "SATURATE",
+              "targetVowelId": "vowel-1-1",
+              "params": {
+                "loadUnits": 200
+              }
+            }
+          ],
+          "shrinkRatio": 1
+        }
+      ]
     },
     {
       "id": "gitlab-database-deletion",

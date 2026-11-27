@@ -90,7 +90,7 @@ test("tools/list returns 15 tools including causal and workflow tools", async ()
     assert.equal(listRes.statusCode, 200);
     const tools = listRes.body.tools || listRes.body.result?.tools;
     assert.ok(Array.isArray(tools));
-    assert.equal(tools.length, 15);
+    assert.equal(tools.length, 16);
 
     const names = tools.map((t: any) => t.name);
     // 10 baseline tools

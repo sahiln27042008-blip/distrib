@@ -298,7 +298,7 @@ export function createOrchestrator(): Orchestrator {
       new MetaClient({
         apiKey: process.env.META_API_KEY,
         baseUrl: process.env.META_BASE_URL,
-        model: process.env.META_MODEL || "nvidia/nemotron-3-ultra-550b-a55b",
+        model: process.env.META_MODEL || "muse-spark-1.3",
         timeoutMs: Number(process.env.META_TIMEOUT_MS) || 600000,
       })
     );

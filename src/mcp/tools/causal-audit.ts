@@ -10,6 +10,7 @@ import { Lease } from "../../physics/alphabet/vowels/lease.ts";
 import type { CompiledAlphabetGraph } from "../../physics/alphabet/types.ts";
 import { getWorkflow, type Workflow } from "../../compiler/workflow-store.ts";
 import { normalizeConsonantAlias } from "../../physics/alphabet/apply.ts";
+import { recordAuditForReplay } from "./replay-fault-scenario.ts";
 
 export interface ToolContext {
   sessionId?: string;
@@ -111,7 +112,10 @@ export function workflowToGraph(workflow: Workflow): CompiledAlphabetGraph {
           sourceActorId: actorId,
           targetActorId,
           timeoutMs: typeof params.timeoutMs === "number" ? params.timeoutMs : 10_000,
-          idempotencyEnabled: nodeIdempotencyByActor.get(targetActorId) === true,
+          idempotencyEnabled: nodeIdempotencyByActor.get(targetActorId) === true || params.idempotencyEnabled === true,
+          ...(typeof params.senderKey === "string" ? { senderKey: params.senderKey } : {}),
+          ...(typeof params.receiverDedupKey === "string" ? { receiverDedupKey: params.receiverDedupKey } : {}),
+          ...(typeof params.ackState === "string" ? { ackState: params.ackState as any } : {}),
           ...(typeof params.budgetUsd === "number" ? { budgetUsd: params.budgetUsd } : {}),
         });
         vowels.push(channel);
@@ -144,6 +148,8 @@ export function workflowToGraph(workflow: Workflow): CompiledAlphabetGraph {
           if (canonical.kind === "SATURATE") return vowel.kind === "LEASE" || vowel.kind === "LOG";
           if (canonical.kind === "WIPE") return vowel.kind === "CELL" || vowel.kind === "LEASE";
           if (canonical.kind === "CORRUPT") return vowel.kind === "CHANNEL" || vowel.kind === "LOG";
+          if (canonical.kind === "STRIP_ON_RETRY") return vowel.kind === "CHANNEL";
+          if (canonical.kind === "STALE_READ_WITHOUT_LOCK") return vowel.kind === "LEASE";
           return false;
         })
         .map((vowel) => vowel.id);
@@ -434,6 +440,7 @@ export const causalAuditTool: McpTool = {
         {
           maxDepth,
           maxEvaluations: 5000,
+          targetPath: Array.isArray(args.targetPath) ? (args.targetPath as string[]) : undefined,
         },
         seed,
       );
@@ -472,20 +479,34 @@ export const causalAuditTool: McpTool = {
         ? `APPROVED: ${scenario?.name ?? workflow?.name ?? scenarioId}`
         : `BLOCKED: ${scenario?.name ?? workflow?.name ?? scenarioId} [${enrichedCounterexample.map((c) => `${c.consonantKind} on ${c.businessTarget}`).join(" + ") || "violation"}]`;
 
+      const enrichedFindings = searchResult.allFindings ?? [];
+      const primaryFinding = enrichedFindings.find((f) => f.status === "proven") ?? enrichedFindings[0];
+
+      recordAuditForReplay({
+        seed,
+        scenarioId: scenario?.id ?? workflow?.id ?? scenarioId,
+        graph,
+        faultSchedule: searchResult.minimalCounterexample ?? [],
+      });
+
       return {
         success: true,
         verdict,
         status: searchResult.status,
         scenarioId: scenario?.id ?? workflow?.id,
+        seed,
         shortestDepth: searchResult.minimalCounterexample
           ? searchResult.minimalCounterexample.length
           : isApproved
             ? null
             : searchResult.depthReached,
         minimalCounterexample: enrichedCounterexample,
+        minimalSteps: primaryFinding?.minimalSteps ?? searchResult.minimalCounterexample ?? [],
+        shrinkRatio: primaryFinding?.shrinkRatio ?? 1,
         failurePath: failurePathStr,
         verdictSummary,
         violatedInvariants: searchResult.violatedInvariants ?? [],
+        findings: enrichedFindings,
         evaluationsCount: searchResult.evaluations,
         durationMs: searchResult.durationMs ?? performance.now() - startedAt,
         fingerprint: searchResult.deterministicFingerprint,
