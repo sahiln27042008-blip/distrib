@@ -7,6 +7,7 @@ import type {
 } from "./search-types.ts";
 import { executeFaultSequence } from "./execute-faults.ts";
 import { shrinkTrace } from "./trace-shrinker.ts";
+import { exploreStateGuided } from "./guided-explorer.ts";
 
 const DEFAULT_SEED = 1;
 const MAX_SEARCH_DEPTH = 64;
@@ -198,6 +199,23 @@ export async function searchFaults(
   options: FaultSearchOptions = {},
   seed = DEFAULT_SEED,
 ): Promise<FaultSearchResult> {
+  if (options.mode === "guided") {
+    return await exploreStateGuided(
+      graph,
+      {
+        maxDepth: options.maxDepth ?? 15,
+        maxEvaluations: options.maxEvaluations ?? 300,
+        checkQuiescence: options.checkQuiescence ?? true,
+        calmDownTicks: options.calmDownTicks,
+        replicaGroups: options.replicaGroups,
+        useSwarm: options.useSwarm,
+        enableBuggify: options.enableBuggify,
+        buggifyProbability: options.buggifyProbability,
+        enableProtocolTriggers: options.enableProtocolTriggers,
+      },
+      seed,
+    );
+  }
   const startedAt = performance.now();
   const requestedMaxDepth = options.maxDepth ?? 3;
   const requestedMaxEvaluations = options.maxEvaluations ?? 5000;

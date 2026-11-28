@@ -349,6 +349,27 @@ export const causalAuditTool: McpTool = {
         description: "Deterministic seed (default 42817)",
         default: 42817,
       },
+      mode: {
+        type: "string",
+        enum: ["iddfs", "guided"],
+        description: "Search mode: 'iddfs' (bounded exhaustive) or 'guided' (state-hash coverage-guided DST)",
+      },
+      checkQuiescence: {
+        type: "boolean",
+        description: "Run fault-free calm-down quiescence & replica convergence check",
+      },
+      useSwarm: {
+        type: "boolean",
+        description: "Enable Swarm Testing per-seed randomized fault profiles in guided mode",
+      },
+      enableBuggify: {
+        type: "boolean",
+        description: "Enable deterministic sim.buggify() boundary fault hooks",
+      },
+      enableProtocolTriggers: {
+        type: "boolean",
+        description: "Enable TigerBeetle VOPR-style protocol-aware state-transition fault triggers",
+      },
     },
     required: [],
   },
@@ -441,6 +462,11 @@ export const causalAuditTool: McpTool = {
           maxDepth,
           maxEvaluations: 5000,
           targetPath: Array.isArray(args.targetPath) ? (args.targetPath as string[]) : undefined,
+          ...(args.mode === "guided" || args.mode === "iddfs" ? { mode: args.mode } : {}),
+          ...(typeof args.checkQuiescence === "boolean" ? { checkQuiescence: args.checkQuiescence } : {}),
+          ...(typeof args.useSwarm === "boolean" ? { useSwarm: args.useSwarm } : {}),
+          ...(typeof args.enableBuggify === "boolean" ? { enableBuggify: args.enableBuggify } : {}),
+          ...(typeof args.enableProtocolTriggers === "boolean" ? { enableProtocolTriggers: args.enableProtocolTriggers } : {}),
         },
         seed,
       );

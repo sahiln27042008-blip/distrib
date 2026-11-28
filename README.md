@@ -20,8 +20,9 @@ Everything runs **100% locally** on Node.js (`>= 22.18`) with **zero runtime thi
 
 | Layer | Role | Verdict Authority | Output |
 | :--- | :--- | :---: | :--- |
-| **Causal Alphabet Engine**<br/>(`audit_workflow_reliability`, `verify_architecture_patch`, `sweep_latency_cliff`) | Compiles topologies into formal substrates (`CELL`, `LOG`, `LEASE`, `CHANNEL`), searches fault permutations (`DELAY`, `SEVER`, `DUPLICATE`, `SATURATE`, `WIPE`, `CORRUPT`), and verifies patches. | **SOLE AUTHORITY** | **`APPROVED`** or **`BLOCKED`** with shrunk `minimalSteps`, deterministic `seed`, and cryptographic fingerprint. |
-| **Causal History Verifier (Elle-style)**<br/>(`src/physics/alphabet/invariants/causal-history-checker.ts`) | Automatically analyzes `sim.log` for `LOST_UPDATE`, `DIRTY_READ`, `SPLIT_BRAIN`, `STALE_LEASE_COMMIT`, `CAUSAL_VIOLATION`, `READ_SKEW`, and `ABORTED_READ`. | **Feeds Engine** | Structured `Finding` records merged with native invariants. |
+| **Causal Alphabet Engine**<br/>(`audit_workflow_reliability`, `verify_architecture_patch`, `sweep_latency_cliff`) | Compiles topologies into formal substrates (`CELL`, `LOG`, `LEASE`, `CHANNEL`), runs bounded IDDFS or coverage-guided state-hash exploration (`mode: "guided"`), Swarm Testing (`useSwarm`), `sim.buggify()`, and protocol-aware triggers. | **SOLE AUTHORITY** | **`APPROVED`** or **`BLOCKED`** with shrunk `minimalSteps`, deterministic `seed`, and cryptographic fingerprint. |
+| **Causal History Verifier (Elle-style)**<br/>(`src/physics/alphabet/invariants/causal-history-checker.ts`) | Automatically analyzes `sim.log` for `LOST_UPDATE`, `DIRTY_READ`, `SPLIT_BRAIN`, `STALE_LEASE_COMMIT`, `CAUSAL_VIOLATION`, `READ_SKEW`, `ABORTED_READ`, and `NON_MONOTONIC_READ` (with `[invokeTick, completeTick]` intervals). | **Feeds Engine** | Structured `Finding` records merged with native invariants. |
+| **Quiescence & Convergence Phase**<br/>(`src/physics/alphabet/invariants/quiescence-checker.ts`) | Fault-free calm-down phase checking liveness (`quiescence-deadlock`) and replica hash convergence (`quiescence-divergence`). | **Feeds Engine** | Liveness & convergence `Finding` records. |
 | **Delta Debugging Shrinker (`ddmin`)**<br/>(`src/physics/search/trace-shrinker.ts`) | Repeatedly partitions failing fault schedules in `O(log n)` runs while preserving relative virtual-time order. | **Minimizes Counterexamples** | `minimalSteps`, `shrinkRatio`. |
 | **Replay & Timeline SVG**<br/>(`replayFaultScenario` MCP tool) | Deterministically replays any failure by `seed` and renders a monochrome `#000`/`#FFF`/`#888`/`#C00` SVG timeline. | **Repro & Visual Receipt** | `reproduced`, `timeline`, `timelineSvg`, `oneLineRepro`. |
 | **Matrix Track (v1)**<br/>(`src/gate/reliability-gate.ts`) | Calibration and regression testbed across 6 empirical dials. | **NO VERDICT AUTHORITY** | `COVERAGE_REPORT` |
@@ -30,11 +31,12 @@ Everything runs **100% locally** on Node.js (`>= 22.18`) with **zero runtime thi
 
 ## Key Capabilities
 
-1. **Pure Deterministic Virtual Time & Seeded PRNG (`src/kernel.ts`)**: Virtual clock (`Sim.now`) and `mulberry32` PRNG (`Rng`). Zero `Date.now()`, `setTimeout()`, or `Math.random()` inside `src/physics/`. Every finding reproduces identically from its integer `seed`.
-2. **Automated Anomaly Detection (No Manual Per-Test Invariants Needed)**: `auditCausalHistory(sim.log)` derives concurrency, isolation, lease-expiry, and causal-ordering violations directly from the execution log.
-3. **Trace Shrinking (`ddmin`)**: Automatically reduces multi-step failure schedules down to the exact 1-minimal steps required to trigger the bug.
-4. **AI-Native MCP Tooling (`src/mcp/server.ts`)**: Exposes 16 MCP tools over loopback HTTP (`audit_workflow_reliability`, `verify_architecture_patch`, `sweep_latency_cliff`, `replayFaultScenario`, `create_workflow`, `insert_node`, and more).
-5. **100% Private & Air-Gapped Ready**: Connect to local **Ollama**, **vLLM**, or **LM Studio** via OpenAI-compatible env vars, or omit them to run offline with the seeded `MockOrchestrator`.
+1. **Pure Deterministic Virtual Time & Seeded PRNG (`src/kernel.ts`)**: Virtual clock (`Sim.now`), `mulberry32` PRNG (`Rng`), and `sim.buggify()` boundary hooks. Zero `Date.now()`, `setTimeout()`, or `Math.random()` inside `src/physics/`. Every finding reproduces identically from its integer `seed`.
+2. **State-Hash Guided Exploration & Swarm Testing (`src/physics/search/guided-explorer.ts`, `swarm-profile.ts`)**: Explores up to depth 15 via canonical world-state hash corpus (`StateCorpus`), per-seed randomized Swarm fault profiles, and protocol-aware transition triggers (`ON_POST_COMMIT_PRE_ACK`, `ON_LEASE_EXPIRE_TRANSITION`, `ON_QUEUE_HIGH_WATER`).
+3. **Automated History & Quiescence Oracles**: `auditCausalHistory(sim.log)` detects 8 concurrency/isolation anomalies (including `NON_MONOTONIC_READ` and `[invokeTick, completeTick]` overlaps), while `runQuiescencePhase` catches deadlocks, livelocks, and divergent replicas.
+4. **Trace Shrinking (`ddmin`)**: Automatically reduces multi-step failure schedules down to the exact 1-minimal steps required to trigger the bug.
+5. **AI-Native MCP Tooling (`src/mcp/server.ts`)**: Exposes 16 MCP tools over loopback HTTP (`audit_workflow_reliability`, `verify_architecture_patch`, `sweep_latency_cliff`, `replayFaultScenario`, `create_workflow`, `insert_node`, and more).
+6. **100% Private & Air-Gapped Ready**: Connect to local **Ollama**, **vLLM**, or **LM Studio** via OpenAI-compatible env vars, or omit them to run offline with the seeded `MockOrchestrator`.
 
 ---
 
@@ -95,9 +97,15 @@ src/
       consonants/                            DELAY, SEVER, DUPLICATE, SATURATE, WIPE, CORRUPT, ...
       invariants/
         native-auditor.ts                    7 native invariant rules
-        causal-history-checker.ts            Elle-style automated anomaly detector
+        causal-history-checker.ts            Elle-style 8-rule automated anomaly detector
+        quiescence-checker.ts                calm-down liveness & convergence oracle
+      triggers/
+        protocol-triggers.ts                 state-transition fault hooks (VOPR-style)
     search/
-      fault-search.ts                        bounded IDDFS fault explorer + fingerprinting
+      fault-search.ts                        bounded IDDFS + guided dispatcher
+      guided-explorer.ts                     state-hash coverage-guided DST explorer
+      state-corpus.ts                        canonical world-state hash corpus
+      swarm-profile.ts                       per-seed randomized Swarm Testing profiles
       execute-faults.ts                      virtual-time execution & finding aggregation
       trace-shrinker.ts                      Zeller ddmin trace shrinker
       cliff-finder.ts                        latency/capacity cliff binary search

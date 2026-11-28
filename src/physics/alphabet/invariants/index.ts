@@ -7,6 +7,11 @@ export {
   type CausalHistoryFinding,
   type SimLogEntry,
 } from "./causal-history-checker.ts";
+export {
+  runQuiescencePhase,
+  type QuiescenceOptions,
+  type QuiescenceResult,
+} from "./quiescence-checker.ts";
 export { ALL_NATIVE_RULES } from "./rules/index.ts";
 export {
   evaluateChannelCascade,
