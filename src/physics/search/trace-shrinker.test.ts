@@ -1,11 +1,61 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { shrinkTrace, type FaultStep } from "./trace-shrinker.ts";
-import { auditCausalHistory, type SimLogEntry } from "../alphabet/invariants/causal-history-checker.ts";
 import { searchFaults } from "./fault-search.ts";
 import { executeFaultSequence } from "./execute-faults.ts";
 import { SCENARIO_DEFINITIONS } from "../distrib/distrib-scenarios.ts";
 import type { Finding } from "../alphabet/invariants/finding.ts";
+
+type SyntheticFinding = Finding & { kind: string };
+
+function evaluateSyntheticSchedule(steps: FaultStep[]): SyntheticFinding[] {
+  const findings: SyntheticFinding[] = [];
+  const writes = steps.filter((s) => s.action === "write" && s.key === "balance");
+  if (writes.length >= 2 && writes.some((w) => w.actorId === "worker-A") && writes.some((w) => w.actorId === "worker-B")) {
+    findings.push({
+      kind: "LOST_UPDATE",
+      rule_id: "causal-history-lost-update",
+      pillar: "causal-history-verifier",
+      status: "proven",
+      severity: "critical",
+      message: "Lost update",
+      evidence: { span_ids: ["e1", "e2"], resource: "reg-ledger" },
+      repro: "repro",
+      suggested_fix: "fix",
+    });
+  }
+  const leases = steps.filter((s) => s.action === "acquire_lease" && s.leaseId === "lease-primary");
+  const leaderWrites = steps.filter((s) => s.action === "write" && s.key === "leader");
+  if (leases.length >= 2 && leaderWrites.length >= 2) {
+    findings.push({
+      kind: "SPLIT_BRAIN",
+      rule_id: "causal-history-split-brain",
+      pillar: "causal-history-verifier",
+      status: "proven",
+      severity: "critical",
+      message: "Split brain",
+      evidence: { span_ids: ["e1", "e2"], resource: "reg-cluster" },
+      repro: "repro",
+      suggested_fix: "fix",
+    });
+  }
+  const lockAcquire = steps.find((s) => s.action === "acquire_lease" && s.leaseId === "lease-lock");
+  const lockCommit = steps.find((s) => s.action === "commit" && s.leaseId === "lease-lock");
+  if (lockAcquire && lockCommit && Number(lockCommit.tick ?? 0) > Number(lockAcquire.until ?? 0)) {
+    findings.push({
+      kind: "STALE_LEASE_COMMIT",
+      rule_id: "causal-history-stale-lease-commit",
+      pillar: "causal-history-verifier",
+      status: "proven",
+      severity: "critical",
+      message: "Stale lease commit",
+      evidence: { span_ids: ["e1", "e2"], resource: "lease-lock" },
+      repro: "repro",
+      suggested_fix: "fix",
+    });
+  }
+  return findings;
+}
 
 function makeNoiseStep(index: number): FaultStep {
   return {
@@ -20,33 +70,6 @@ function makeNoiseStep(index: number): FaultStep {
     actorId: `noise-actor-${index % 3}`,
     txnId: `noise-txn-${index}`,
   };
-}
-
-function stepsToCausalLog(steps: FaultStep[]): SimLogEntry[] {
-  return steps.map((s, idx) => ({
-    id: `e${idx + 1}`,
-    t: typeof s.tick === "number" ? s.tick : (idx + 1) * 10,
-    kind: s.action === "acquire_lease"
-      ? "lease.acquire"
-      : s.action === "commit"
-        ? "history.commit"
-        : s.action === "read"
-          ? "history.read"
-          : "history.write",
-    corr: s.targetVowelId,
-    data: {
-      op: s.action ?? "write",
-      targetVowelId: s.targetVowelId,
-      targetName: (s.targetName as string | undefined) ?? s.targetVowelId,
-      key: s.key,
-      value: s.value,
-      actorId: s.actorId,
-      txnId: s.txnId,
-      leaseId: s.leaseId,
-      until: s.until,
-      epoch: s.epoch,
-    },
-  }));
 }
 
 describe("Trace Shrinker (Delta Debugging ddmin)", () => {
@@ -84,13 +107,13 @@ describe("Trace Shrinker (Delta Debugging ddmin)", () => {
       }
     }
 
-    const initialFindings = auditCausalHistory(stepsToCausalLog(schedule));
+    const initialFindings = evaluateSyntheticSchedule(schedule);
     const targetFinding = initialFindings.find((f) => f.kind === "LOST_UPDATE");
     assert.ok(targetFinding, "Initial 100-step schedule must trigger LOST_UPDATE");
 
     const t0 = performance.now();
     const res = await shrinkTrace(schedule, targetFinding, {
-      evaluate: (steps) => auditCausalHistory(stepsToCausalLog(steps)),
+      evaluate: (steps) => evaluateSyntheticSchedule(steps),
     });
     const elapsedMs = performance.now() - t0;
 
@@ -159,12 +182,12 @@ describe("Trace Shrinker (Delta Debugging ddmin)", () => {
       }
     }
 
-    const initialFindings = auditCausalHistory(stepsToCausalLog(schedule));
+    const initialFindings = evaluateSyntheticSchedule(schedule);
     const targetFinding = initialFindings.find((f) => f.kind === "SPLIT_BRAIN");
     assert.ok(targetFinding, "Initial 100-step schedule must trigger SPLIT_BRAIN");
 
     const res = await shrinkTrace(schedule, targetFinding, {
-      evaluate: (steps) => auditCausalHistory(stepsToCausalLog(steps)),
+      evaluate: (steps) => evaluateSyntheticSchedule(steps),
     });
 
     assert.equal(res.originalStepCount, 100);
@@ -204,12 +227,12 @@ describe("Trace Shrinker (Delta Debugging ddmin)", () => {
       }
     }
 
-    const initialFindings = auditCausalHistory(stepsToCausalLog(schedule));
+    const initialFindings = evaluateSyntheticSchedule(schedule);
     const targetFinding = initialFindings.find((f) => f.kind === "STALE_LEASE_COMMIT");
     assert.ok(targetFinding, "Initial 100-step schedule must trigger STALE_LEASE_COMMIT");
 
     const res = await shrinkTrace(schedule, targetFinding, {
-      evaluate: (steps) => auditCausalHistory(stepsToCausalLog(steps)),
+      evaluate: (steps) => evaluateSyntheticSchedule(steps),
     });
 
     assert.equal(res.originalStepCount, 100);
@@ -232,7 +255,7 @@ describe("Trace Shrinker (Delta Debugging ddmin)", () => {
     };
 
     const res = await shrinkTrace(schedule, targetFinding, {
-      evaluate: (steps) => auditCausalHistory(stepsToCausalLog(steps)),
+      evaluate: (steps) => evaluateSyntheticSchedule(steps),
     });
 
     assert.equal(res.originalStepCount, 3);

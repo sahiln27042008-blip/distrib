@@ -1,53 +1,35 @@
 <div align="center">
   <img src="logo.png" alt="DISTRIB Logo" width="120" style="border-radius: 12px; margin-bottom: 12px;" />
   <h1>DISTRIB</h1>
-  <p><strong>Prove, before you ship, that your AI agents and distributed workflows won't cause duplicate charges, lost updates, or cascading outages.</strong></p>
+  <p><strong>Catch duplicate charges, lost updates, and cascading workflow failures before you ship.</strong></p>
 </div>
 
 ---
 
-DISTRIB models distributed architectures and multi-step AI agent workflows on a deterministic virtual-time kernel, exhaustively injects physical faults (dropped ACKs, delays, partitions, lock expirations, pool saturation, volatile wipes), shrinks failing traces to minimal counterexamples, and returns a formal **`APPROVED`** or **`BLOCKED`** verdict with reproducible seeds and monochrome timeline SVGs.
+Production outages rarely come from a single bug—they come from a dropped response triggering a retry, a lock expiring mid-operation, or a downstream queue saturating under load.
 
-Everything runs **100% locally** on Node.js (`>= 22.18`) with **zero runtime third-party dependencies**—no cloud services, no external databases, and no paid APIs required.
+**DISTRIB** models your distributed workflows on a deterministic virtual-time engine, injects real-world faults (dropped ACKs, delays, partitions, lock expirations, pool saturation, volatile wipes), shrinks failing traces to the minimal steps that break it, and returns an **`APPROVED`** or **`BLOCKED`** verdict with a reproducible seed.
 
----
-
-## System Architecture & Verdict Authority
-
-![DISTRIB System Architecture](architecture-schematic.png)
-
-> **The Causal Alphabet Engine is the SOLE Verdict Authority. The Matrix track is a calibration & regression testbed only.**
-
-| Layer | Role | Verdict Authority | Output |
-| :--- | :--- | :---: | :--- |
-| **Causal Alphabet Engine**<br/>(`audit_workflow_reliability`, `verify_architecture_patch`, `sweep_latency_cliff`) | Compiles topologies into formal substrates (`CELL`, `LOG`, `LEASE`, `CHANNEL`), runs bounded IDDFS or coverage-guided state-hash exploration (`mode: "guided"`), Swarm Testing (`useSwarm`), `sim.buggify()`, and protocol-aware triggers. | **SOLE AUTHORITY** | **`APPROVED`** or **`BLOCKED`** with shrunk `minimalSteps`, deterministic `seed`, and cryptographic fingerprint. |
-| **Causal History Verifier (Elle-style)**<br/>(`src/physics/alphabet/invariants/causal-history-checker.ts`) | Automatically analyzes `sim.log` for `LOST_UPDATE`, `DIRTY_READ`, `SPLIT_BRAIN`, `STALE_LEASE_COMMIT`, `CAUSAL_VIOLATION`, `READ_SKEW`, `ABORTED_READ`, and `NON_MONOTONIC_READ` (with `[invokeTick, completeTick]` intervals). | **Feeds Engine** | Structured `Finding` records merged with native invariants. |
-| **Quiescence & Convergence Phase**<br/>(`src/physics/alphabet/invariants/quiescence-checker.ts`) | Fault-free calm-down phase checking liveness (`quiescence-deadlock`) and replica hash convergence (`quiescence-divergence`). | **Feeds Engine** | Liveness & convergence `Finding` records. |
-| **Delta Debugging Shrinker (`ddmin`)**<br/>(`src/physics/search/trace-shrinker.ts`) | Repeatedly partitions failing fault schedules in `O(log n)` runs while preserving relative virtual-time order. | **Minimizes Counterexamples** | `minimalSteps`, `shrinkRatio`. |
-| **Replay & Timeline SVG**<br/>(`replayFaultScenario` MCP tool) | Deterministically replays any failure by `seed` and renders a monochrome `#000`/`#FFF`/`#888`/`#C00` SVG timeline. | **Repro & Visual Receipt** | `reproduced`, `timeline`, `timelineSvg`, `oneLineRepro`. |
-| **Matrix Track (v1)**<br/>(`src/gate/reliability-gate.ts`) | Calibration and regression testbed across 6 empirical dials. | **NO VERDICT AUTHORITY** | `COVERAGE_REPORT` |
+- **Minimal Failure Repro:** Shrinks complex failures into the exact 1–3 steps needed to reproduce them.
+- **Verified Architecture Patches:** Re-tests fixes (idempotency keys, fencing tokens, load shedding) against the exact same faults before engineers write code.
+- **Latency Cliff Measurement:** Finds the millisecond threshold where timeouts and retries collapse throughput.
+- **100% Local & Air-Gapped:** Runs on Node.js (`>= 22.18`) with **zero runtime third-party dependencies**—no cloud services, no external DBs, no required APIs.
 
 ---
 
-## Key Capabilities
+### Example Output
 
-1. **Pure Deterministic Virtual Time & Seeded PRNG (`src/kernel.ts`)**: Virtual clock (`Sim.now`), `mulberry32` PRNG (`Rng`), and `sim.buggify()` boundary hooks. Zero `Date.now()`, `setTimeout()`, or `Math.random()` inside `src/physics/`. Every finding reproduces identically from its integer `seed`.
-2. **State-Hash Guided Exploration & Swarm Testing (`src/physics/search/guided-explorer.ts`, `swarm-profile.ts`)**: Explores up to depth 15 via canonical world-state hash corpus (`StateCorpus`), per-seed randomized Swarm fault profiles, and protocol-aware transition triggers (`ON_POST_COMMIT_PRE_ACK`, `ON_LEASE_EXPIRE_TRANSITION`, `ON_QUEUE_HIGH_WATER`).
-3. **Automated History & Quiescence Oracles**: `auditCausalHistory(sim.log)` detects 8 concurrency/isolation anomalies (including `NON_MONOTONIC_READ` and `[invokeTick, completeTick]` overlaps), while `runQuiescencePhase` catches deadlocks, livelocks, and divergent replicas.
-4. **Trace Shrinking (`ddmin`)**: Automatically reduces multi-step failure schedules down to the exact 1-minimal steps required to trigger the bug.
-5. **AI-Native MCP Tooling (`src/mcp/server.ts`)**: Exposes 16 MCP tools over loopback HTTP (`audit_workflow_reliability`, `verify_architecture_patch`, `sweep_latency_cliff`, `replayFaultScenario`, `create_workflow`, `insert_node`, and more).
-6. **100% Private & Air-Gapped Ready**: Connect to local **Ollama**, **vLLM**, or **LM Studio** via OpenAI-compatible env vars, or omit them to run offline with the seeded `MockOrchestrator`.
-
----
-
-## Requirements
-
-- **Node.js `>= 22.18`** (uses native TypeScript execution and built-in `node:sqlite`; Node 18 / 20 are not supported)
-- **Zero runtime third-party dependencies** (`typescript` and `@types/node` are devDependencies for typechecking)
+```text
+Verdict:  BLOCKED (seed: 48291)
+Failure:  Duplicate charge on timeout + retry
+Repro:    1. SEVER_POST_COMMIT(payment-api -> ledger)
+          2. DUPLICATE(client -> payment-api)
+Patch:    enforce_idempotency -> APPROVED (0 findings)
+```
 
 ---
 
-## Quickstart & Verification
+## Quickstart
 
 ```bash
 git clone https://github.com/sahiln27042008-blip/distrib.git
@@ -62,31 +44,44 @@ npm run serve        # starts local UI & MCP server on 127.0.0.1:8787
 ### Optional Local LLM Configuration (`.env` or `.env.local`)
 
 ```env
-# Ollama
 META_BASE_URL="http://localhost:11434/v1"
 META_MODEL="llama3.3"
 META_API_KEY="ollama"
 ```
 
-If no `META_BASE_URL` / `META_API_KEY` is configured, DISTRIB automatically runs with the deterministic offline `MockOrchestrator`.
+If no `META_BASE_URL` / `META_API_KEY` is configured, DISTRIB runs offline with the deterministic `MockOrchestrator`.
 
 ---
 
-## MCP Tools (AI Consumption)
+## Core Capabilities
 
-Start the local MCP server (`npm run serve`) or import tools directly from `src/mcp/server.ts`:
+1. **Deterministic Virtual-Time Fault Injection (`src/kernel.ts`)**: Models virtual clocks (`Sim.now`) and seeded PRNG (`mulberry32`). Every finding reproduces identically from its integer `seed`.
+2. **Automated Fault Search (`audit_workflow_reliability`)**: Runs bounded Iterative Deepening search across `CELL`/`REGISTER`, `LOG`, `LEASE`, and `CHANNEL` primitives to uncover depth-1 and multi-step failures.
+3. **Trace Shrinking (`ddmin`)**: Automatically reduces multi-step failure schedules down to the exact minimal steps required to trigger the bug.
+4. **Patch Verification & Cliff Sweeps**: Tests architectural mitigations (`verify_architecture_patch`) and binary-searches latency collapse thresholds (`sweep_latency_cliff`).
+5. **Local MCP Tooling (`src/mcp/server.ts`)**: Exposes 16 MCP tools over loopback HTTP (`127.0.0.1:8787`) for AI-assisted workflow auditing and deterministic SVG timeline replay.
+
+---
+
+## Technical Reference (Engineering)
+
+![DISTRIB System Architecture](architecture-schematic.png)
+
+### Requirements
+- **Node.js `>= 22.18`** (uses native TypeScript execution and built-in `node:sqlite`; Node 18 / 20 are not supported)
+- **Zero runtime third-party dependencies** (`typescript` and `@types/node` are devDependencies for typechecking)
+
+### Primary MCP Tools
 
 | Tool | Purpose |
 | :--- | :--- |
-| `create_workflow` / `insert_node` | Build or update a distributed topology graph with substrates (`CELL`/`REGISTER`, `LOG`, `LEASE`, `CHANNEL`). |
-| `audit_workflow_reliability` | Run bounded IDDFS fault search + `auditNative` + `auditCausalHistory` + `ddmin` shrinking. Returns `APPROVED` / `BLOCKED`, `seed`, `minimalSteps`, and `findings`. |
-| `replayFaultScenario` | Replay any finding deterministically by `seed`, shrink the trace, and generate a monochrome `timelineSvg` (`viewBox="0 0 800 300"`). |
-| `verify_architecture_patch` | Test architectural fixes (e.g., `enforce_idempotency`, `zero_hold_lease`, `fencing_token_enabled`, `shed_at_threshold`) across fault permutations. |
+| `create_workflow` / `insert_node` | Build or update a distributed topology graph (`CELL`/`REGISTER`, `LOG`, `LEASE`, `CHANNEL`). |
+| `audit_workflow_reliability` | Run bounded IDDFS fault search + native invariants + `ddmin` shrinking. Returns `APPROVED` / `BLOCKED`, `seed`, `minimalSteps`, and `findings`. |
+| `replayFaultScenario` | Replay any finding deterministically by `seed`, shrink the trace, and generate a monochrome `timelineSvg`. |
+| `verify_architecture_patch` | Test architectural fixes (`enforce_idempotency`, `zero_hold_lease`, `fencing_token_enabled`, `shed_at_threshold`) across fault permutations. |
 | `sweep_latency_cliff` | Binary-search exact timeout and latency collapse boundaries. |
 
----
-
-## Repository Layout
+### Repository Layout
 
 ```text
 src/
@@ -94,18 +89,11 @@ src/
   physics/
     alphabet/
       vowels/                                CELL, LOG, LEASE, CHANNEL primitives
-      consonants/                            DELAY, SEVER, DUPLICATE, SATURATE, WIPE, CORRUPT, ...
+      consonants/                            DELAY, SEVER, DUPLICATE, SATURATE, WIPE, CORRUPT
       invariants/
         native-auditor.ts                    7 native invariant rules
-        causal-history-checker.ts            Elle-style 8-rule automated anomaly detector
-        quiescence-checker.ts                calm-down liveness & convergence oracle
-      triggers/
-        protocol-triggers.ts                 state-transition fault hooks (VOPR-style)
     search/
-      fault-search.ts                        bounded IDDFS + guided dispatcher
-      guided-explorer.ts                     state-hash coverage-guided DST explorer
-      state-corpus.ts                        canonical world-state hash corpus
-      swarm-profile.ts                       per-seed randomized Swarm Testing profiles
+      fault-search.ts                        bounded IDDFS fault explorer
       execute-faults.ts                      virtual-time execution & finding aggregation
       trace-shrinker.ts                      Zeller ddmin trace shrinker
       cliff-finder.ts                        latency/capacity cliff binary search

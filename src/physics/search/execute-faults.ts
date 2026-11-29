@@ -13,14 +13,6 @@ import { Log } from "../alphabet/vowels/log.ts";
 import { Channel } from "../alphabet/vowels/channel.ts";
 import { applyConsonant } from "../alphabet/apply.ts";
 import { auditNative } from "../alphabet/invariants/native-auditor.ts";
-import { auditCausalHistory } from "../alphabet/invariants/causal-history-checker.ts";
-import { runQuiescencePhase, type QuiescenceResult } from "../alphabet/invariants/quiescence-checker.ts";
-import {
-  attachProtocolTriggers,
-  deriveProtocolTriggers,
-  type ProtocolTriggerSpec,
-} from "../alphabet/triggers/protocol-triggers.ts";
-import { hashWorldState } from "./state-corpus.ts";
 import type { ConsonantFault } from "./search-types.ts";
 import type { Finding } from "../alphabet/invariants/finding.ts";
 
@@ -31,7 +23,7 @@ export interface FaultExecutionOptions {
   enableBuggify?: boolean;
   buggifyProbability?: number;
   enableProtocolTriggers?: boolean;
-  protocolTriggers?: ProtocolTriggerSpec[];
+  protocolTriggers?: unknown[];
 }
 
 export interface FaultExecutionResult {
@@ -39,7 +31,7 @@ export interface FaultExecutionResult {
   findings: Finding[];
   violatedInvariants: string[];
   stateHash?: string;
-  quiescence?: QuiescenceResult;
+  quiescence?: unknown;
   buggifyFired?: string[];
 }
 
@@ -487,13 +479,6 @@ export async function executeFaultSequence(
     }
   }
 
-  if (options?.enableProtocolTriggers || (options?.protocolTriggers && options.protocolTriggers.length > 0)) {
-    const triggers = options.protocolTriggers && options.protocolTriggers.length > 0
-      ? options.protocolTriggers
-      : deriveProtocolTriggers(graph);
-    attachProtocolTriggers(sim, triggers, vowelMap);
-  }
-
   // Split faults into non-channel and channel
   const nonChannelFaults = faults.filter((f) => {
     const v = vowelMap.get(f.targetVowelId);
@@ -623,16 +608,6 @@ export async function executeFaultSequence(
   while (sim.step()) {}
 
   const nativeFindings = auditNative(sim.log, vowelMap);
-  const causalHistoryFindings = auditCausalHistory(sim.log);
-
-  let quiescence: QuiescenceResult | undefined;
-  if (options?.checkQuiescence) {
-    quiescence = runQuiescencePhase(sim, vowelMap, {
-      calmDownTicks: options.calmDownTicks,
-      replicaGroups: options.replicaGroups,
-    });
-  }
-  const stateHash = hashWorldState(sim, vowelMap.values());
 
   // Convert alphabet events to LangChain JSONL
   const jsonl = convertAlphabetEventsToLangChainJsonl(sim.log, cellMap, channelMap);
@@ -647,7 +622,7 @@ export async function executeFaultSequence(
   }
 
   const uniqueFindings = new Map<string, Finding>();
-  for (const finding of [...nativeFindings, ...causalHistoryFindings, ...(quiescence?.findings ?? []), ...externalFindings]) {
+  for (const finding of [...nativeFindings, ...externalFindings]) {
     const spanIds = [...finding.evidence.span_ids].sort();
     uniqueFindings.set(`${finding.rule_id}\u0000${JSON.stringify(spanIds)}`, finding);
   }
@@ -664,8 +639,6 @@ export async function executeFaultSequence(
     events: sim.log,
     findings,
     violatedInvariants,
-    stateHash,
-    ...(quiescence ? { quiescence } : {}),
     ...(sim.buggifyFired.length > 0 ? { buggifyFired: sim.buggifyFired } : {}),
   };
 }
